@@ -35,7 +35,7 @@ export default function TreeSvgCanvas({
 
   return (
     <div className="w-full bg-[#D9D9D9] border border-[#121212] overflow-x-auto">
-      <div className="min-w-[540px] flex justify-center p-2">
+      <div className="w-full flex justify-center p-2">
         <svg
           viewBox={`0 0 ${layout.width} ${layout.height}`}
           className="w-full h-auto max-h-[460px]"

@@ -513,6 +513,7 @@ function StackMap({ held }: { held: number }) {
       <svg
         className="stack-hold-map"
         viewBox={`0 0 ${STACK.size[0]} ${STACK.size[1]}`}
+        preserveAspectRatio="none"
         aria-hidden="true"
       >
         <rect
@@ -807,6 +808,7 @@ export default function Parking({
   );
   const [waiting, setWaiting] = useState<number[]>([]);
   const [events, setEvents] = useState<LogRow[]>([]);
+  const [activeSlot, setActiveSlot] = useState<number | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState(false);
   const operation = useRef<AbortController | null>(null);
@@ -830,10 +832,25 @@ export default function Parking({
     setNotice({ text, error });
   const record = (event: string, detail: string) =>
     setEvents((current) => [...current, { event, detail }]);
+  const highlightSlot = (slot: number) => setActiveSlot(slot);
   const changeNumber = (raw: string) => {
     setNumber(raw);
     setNotice(null);
   };
+  function loadExample() {
+    if (busy || operation.current) return;
+    const exampleCars = [12, 24, 36];
+    setNumber("");
+    setCars(exampleCars);
+    setSprites(null);
+    setMovingCar(null);
+    setWaiting([]);
+    setActiveSlot(isStack ? exampleCars.length - 1 : 0);
+    setEvents([{ event: "Example", detail: `Loaded cars ${exampleCars.join(", ")}. Select one to exit it.` }]);
+    show(isStack
+      ? "Example loaded. Car #36 is the stack top; try exiting car #24."
+      : "Example loaded. Car #12 is at the front; try exiting car #24.");
+  }
 
   async function run(id: number, action: "enter" | "exit") {
     const controller = new AbortController();
@@ -903,8 +920,10 @@ export default function Parking({
 
     try {
       if (action === "enter") {
+        const slot = parked.length;
+        highlightSlot(slot);
         show(`Car #${id} is entering the lot.`);
-        await enterLot(id, parked.length);
+        await enterLot(id, slot);
         setCars([...parked, id]);
         record("Enter", `Car #${id} entered the lot`);
         show(`Car #${id} parked.`);
@@ -917,6 +936,7 @@ export default function Parking({
           if (step.event === "Exit") {
             const slot = isStack ? parked.length - 1 : 0;
             const car = parked[slot];
+            highlightSlot(slot);
             show(
               car === id
                 ? `Car #${car} is exiting.`
@@ -944,10 +964,14 @@ export default function Parking({
                 ? `Car #${car} moved to holding`
                 : step.detail,
             );
-            if (!isStack && step.cars.length)
+            if (!isStack && step.cars.length) {
+              highlightSlot(0);
               await advanceQueue(step.cars);
+            }
           } else {
             const car = step.cars[step.cars.length - 1];
+            const slot = parked.length;
+            highlightSlot(slot);
             show(
               isStack
                 ? `Car #${car} is returning.`
@@ -1040,6 +1064,27 @@ export default function Parking({
       className={`reference-parking ${isStack ? "ref-stack" : "ref-queue"}`}
     >
       <style>{parkingStyles}</style>
+      <section className="dsa-quick-start ref-quick-start" aria-label="How to use this parking simulation">
+        <div>
+          <h2>HOW TO USE · {isStack ? "STACK (LIFO)" : "QUEUE (FIFO)"}</h2>
+          <ol>
+            {isStack ? (
+              <>
+                <li>Enter a car number above the current top to push it.</li>
+                <li>Exit any car; cars above it move to holding temporarily.</li>
+                <li>Watch the active slot and activity log as cars move.</li>
+              </>
+            ) : (
+              <>
+                <li>Enter a car number to join the rear of the queue.</li>
+                <li>Exit the front car, or choose another parked car.</li>
+                <li>Watch the queue advance and the activity log update.</li>
+              </>
+            )}
+          </ol>
+        </div>
+        <Button disabled={busy} onClick={loadExample}>Load example</Button>
+      </section>
       <div
         className="ref-lot"
         role="region"
@@ -1080,6 +1125,7 @@ export default function Parking({
                 data-selected={
                   car !== undefined && selected === car
                 }
+                data-algorithm-active={activeSlot === slot}
                 disabled={busy || car === undefined}
                 onClick={() => {
                   changeNumber(String(car));
@@ -1198,12 +1244,12 @@ export default function Parking({
         <section className="ref-log" aria-label="Activity log">
           <h2>ACTIVITY LOG</h2>
           <ol ref={log} role="log" aria-relevant="additions">
-            {events.map(({ event, detail }, index) => (
+            {events.length ? events.map(({ event, detail }, index) => (
               <li key={index}>
                 <strong>{event}</strong>
                 <span>{detail}</span>
               </li>
-            ))}
+            )) : <li className="ref-empty-state">No activity yet. Load the example or park a car to see each step.</li>}
           </ol>
         </section>
       </div>
@@ -1229,11 +1275,15 @@ const parkingStyles = `
   .dsa .reference-parking {
     --ref-heading-font: 'Parking Noto Serif Gujarati', 'Parking Noto Sans', system-ui, sans-serif;
     --ref-detail-font: 'Parking Noto Sans', system-ui, sans-serif;
-    max-width: 1440px;
-    margin-inline: auto;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    margin-inline: 0;
   }
   .dsa .ref-stack { --queue-hold-fill: color-mix(in srgb,var(--accent) 10%,var(--paper)); display: grid; grid-template-columns: minmax(0,571fr) clamp(18px,3.68vw,53px) 2px clamp(20px,6.87vw,99px) minmax(0,496fr); align-items: start; padding: 18px 8.89% 15px 6.32%; }
   .dsa .ref-queue { --queue-hold-fill: color-mix(in srgb,var(--accent) 10%,var(--paper)); padding: 25px 2.15% 14px; }
+  .ref-stack .ref-quick-start { grid-column: 1 / -1; }
+  .ref-quick-start .dsa-button { flex:none; }
   .reference-parking .ref-lot { min-width: 0; background: var(--panel); }
   .reference-parking.ref-queue .ref-lot { background: transparent; }
   .reference-parking .ref-surface { position: relative; overflow: hidden; container-type: inline-size; height: 286px; }
@@ -1252,6 +1302,7 @@ const parkingStyles = `
   .ref-bay { border: 0; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.10); background: var(--navy); color: white; cursor: pointer; padding: 0; text-align: center; }
   .ref-bay:disabled { opacity: 1; cursor: default; }
   .ref-bay[data-selected='true'] { box-shadow: inset 0 0 0 2px var(--accent); }
+  .ref-bay[data-algorithm-active='true'] { outline: 3px solid #ffd166; outline-offset: 2px; box-shadow: inset 0 0 0 3px #ffd166,0 0 12px rgba(255,209,102,.8); }
   .ref-bay-title, .ref-bay-status { position: absolute; left: 3px; right: 3px; white-space: nowrap; }
   .ref-bay-title { top: 7px; font: 400 clamp(14px,1.58vw,23px)/1.15 'Bebas Neue','Arial Narrow',sans-serif; letter-spacing: .045em; }
   .ref-bay-status { bottom: 7px; font: 700 clamp(10px,1vw,14px)/1.1 'Noto Serif Gujarati',Arial,sans-serif; }
@@ -1268,6 +1319,7 @@ const parkingStyles = `
   .ref-queue .queue-lane-label { fill: var(--navy); font: 400 21px/1 'Bebas Neue','Arial Narrow',sans-serif; letter-spacing: .045em; }
   .ref-queue .ref-bay { background: transparent; box-shadow: none; }
   .ref-queue .ref-bay[data-selected='true'] { box-shadow: inset 0 0 0 2px #f1c278; }
+  .ref-queue .ref-bay[data-algorithm-active='true'] { box-shadow: inset 0 0 0 3px #ffd166,0 0 12px rgba(255,209,102,.8); }
   .ref-queue .ref-bay-title { top: 6%; left: 8%; right: auto; font-size: clamp(10px,1.34cqw,18px); }
   .ref-queue .queue-next-out { position: absolute; top: 6%; right: 8%; padding: .22em .5em; border-radius: 4px; background: #f2e7ca; color: #27282d; font: 400 clamp(8px,1.08cqw,15px)/1 'Bebas Neue','Arial Narrow',sans-serif; white-space: nowrap; }
   .ref-queue .queue-hold-heading { display: flex; align-items: center; justify-content: space-between; gap: 4px; white-space: nowrap; color: #35251e; }
@@ -1278,7 +1330,7 @@ const parkingStyles = `
   .ref-queue .queue-hold-spaces > span { min-width: 0; border: 1px solid color-mix(in srgb,var(--accent) 51%,var(--paper)); border-top: 0; }
   .ref-queue .queue-hold-spaces > span + span { border-left: 0; }
   .ref-car { --car-width: min(102px,7.1cqw); width: var(--car-width); aspect-ratio: 97.28 / 46.08; z-index: 2; transform: translate(-50%,-50%); pointer-events: none; }
-  .ref-stack .ref-car { --car-width: min(102px,17cqw); }
+  .ref-stack .ref-car { --car-width: min(180px,17cqw); }
   .ref-queue .ref-car { --car-width: 7.84cqw; }
   .ref-car.moving { z-index: 3; }
   .ref-car-art, .ref-plate { position: absolute; inset: 0; }
@@ -1287,7 +1339,7 @@ const parkingStyles = `
   .ref-stack .ref-divider { grid-column: 3; align-self: stretch; margin: 35px 0; background: var(--accent); }
   .ref-stack .ref-controls { grid-column: 5; padding-top: 26px; }
   .ref-queue .ref-controls { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; margin: 18px 8.7% 0; gap: clamp(24px,7.56vw,109px); }
-  .reference-parking .ref-monitor h2 { margin-bottom: 17px; text-align: center; font: 700 25px/1.25 var(--ref-heading-font); }
+  .reference-parking .ref-monitor h2 { margin-bottom: 17px; color: #000; text-align: center; font: 700 25px/1.25 var(--ref-heading-font); }
   .ref-form { display: grid; gap: 13px; }
   .ref-monitor-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(105px,52%); align-items: center; gap: 8px; min-height: 76px; padding: 12px 16px; border-radius: 15px; background: var(--dark); color: var(--paper); }
   .ref-monitor-row > span, .ref-log h2 { font: 700 clamp(15px,1.43vw,21px)/1.25 var(--ref-heading-font); white-space: nowrap; }
@@ -1305,10 +1357,21 @@ const parkingStyles = `
   .ref-log li + li { border-top: 1px solid rgba(41,49,82,.12); }
   .ref-log li strong { padding: 3px; border-radius: 4px; background: rgba(41,49,82,.08); color: var(--navy); font: 700 10px/1.25 var(--ref-detail-font); text-align: center; text-transform: uppercase; white-space: nowrap; }
   .ref-log li span { overflow-wrap: anywhere; }
-  @media (max-width: 900px) {
+  .ref-log li.ref-empty-state { display:block; color:#353535; font:500 13px/1.45 var(--ref-detail-font); }
+  @media (max-width: 1080px) {
     .dsa .ref-stack, .ref-queue .ref-controls { display: flex; flex-direction: column; gap: 20px; padding-inline: 16px; margin-inline: 0; }
+    .ref-stack .ref-quick-start { width:100%; }
     .ref-stack .ref-controls { width: 100%; padding-top: 0; }
     .ref-stack .ref-lot, .ref-queue .ref-controls > * { width: 100%; }
     .ref-stack .ref-divider { display: none; }
+    .ref-stack .ref-surface { height: clamp(520px, 100vw, 900px); }
+    .reference-parking .ref-log { height: auto; min-height: 220px; grid-template-columns: 1fr; }
+  }
+  @media (max-width: 560px) {
+    .reference-parking .ref-surface { height: clamp(320px, 70vw, 520px); }
+    .ref-stack .ref-surface { height: clamp(460px, 135vw, 700px); }
+    .ref-queue .queue-surface { height: clamp(150px, 42vw, 210px); aspect-ratio: auto; }
+    .reference-parking .ref-monitor-row { grid-template-columns: 1fr; }
+    .ref-queue .ref-controls { gap: 14px; }
   }
 `;

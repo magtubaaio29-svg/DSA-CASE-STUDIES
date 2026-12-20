@@ -1,4 +1,5 @@
 import CaseStudyHeader from '../components/CaseStudyHeader';
+import jamesClaudePlazaImage from '../assets/james-claude-plaza.png';
 
 const TEAM_MEMBERS = [
   {
@@ -12,6 +13,7 @@ const TEAM_MEMBERS = [
     name: 'PLAZA, JAMES CLAUDE',
     roles: ['> Python Backend', '> Algorithm Engineer'],
     focus: 'LIFO Stack & FIFO Queue state machines and boundary tracking.',
+    image: jamesClaudePlazaImage,
   },
   {
     index: '03',
@@ -40,7 +42,7 @@ export default function MembersPage() {
         {TEAM_MEMBERS.map((member) => (
           <article
             key={member.name}
-            className="bg-[#D9D9D9] border border-[#121212] flex flex-col justify-between"
+            className="bg-[#D9D9D9] border border-[#121212] flex flex-col items-center justify-start text-center min-h-[430px]"
           >
             <div>
               <div className="bg-[#1E2640] text-white px-4 py-2.5 flex items-center justify-between border-b border-[#121212]">
@@ -51,6 +53,13 @@ export default function MembersPage() {
               </div>
 
               <div className="p-5">
+                {member.image && (
+                  <img
+                    className="w-full h-80 object-cover object-center mb-4 border border-[#121212]"
+                    src={member.image}
+                    alt="James Claude Plaza"
+                  />
+                )}
                 <h2 className="font-display text-lg leading-snug text-[#111111] tracking-tight">
                   {member.name}
                 </h2>
